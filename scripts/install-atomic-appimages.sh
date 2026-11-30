@@ -10,7 +10,7 @@ install_appimage() (
     local app="$1" version="$2" url="$3" checksum="$4" desktop="$5" icon="$6"
     local launcher="$local_bin/$app" app_dir="$opt_dir/$app-$version"
 
-    if command -v "$app" >/dev/null || [ -x "$launcher" ]; then
+    if [ ! -x "$app_dir/AppRun" ] && { command -v "$app" >/dev/null || [ -x "$launcher" ]; }; then
         echo "$app already installed, skipping."
         return
     fi
@@ -30,7 +30,12 @@ install_appimage() (
     fi
 
     install -Dm644 "$app_dir/.DirIcon" "$data_dir/icons/hicolor/256x256/apps/$icon.png"
-    sed -e 's/^Categories=$/Categories=Utility;/' -e 's/^Comment=Handy$/Comment=Offline speech-to-text/' "$app_dir/$desktop" > "$data_dir/applications/$desktop"
+    # Desktop sessions need not include ~/.local/bin in PATH.
+    sed -e 's/^Categories=$/Categories=Utility;/' \
+        -e 's/^Comment=Handy$/Comment=Offline speech-to-text/' \
+        -e "s|^Exec=$app|Exec=\"$launcher\"|" \
+        -e "s|^TryExec=$app$|TryExec=$launcher|" \
+        "$app_dir/$desktop" > "$data_dir/applications/$desktop"
     if [ "$app" = ghostty ]; then
         for entry in g/ghostty x/xterm-ghostty; do
             if [ ! -e "$HOME/.terminfo/$entry" ]; then
@@ -41,6 +46,14 @@ install_appimage() (
 
     printf '#!/usr/bin/env bash\nexport APPDIR=%q\nexec "$APPDIR/AppRun" "$@"\n' "$app_dir" > "$launcher"
     chmod 755 "$launcher"
+
+    if [ "$app" = handy ]; then
+        # Handy's own autostart entry points at the extracted binary, bypassing
+        # AppRun's library setup. Keep the override even if Handy rewrites it.
+        local dropin="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/app-Handy@autostart.service.d"
+        mkdir -p "$dropin"
+        printf '[Service]\nExecStart=\nExecStart=%%h/.local/bin/handy\n' > "$dropin/10-appimage.conf"
+    fi
     echo "$app $version installed to $launcher"
 )
 

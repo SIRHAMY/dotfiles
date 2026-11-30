@@ -1,0 +1,49 @@
+"""Regression test for repairing existing AppImage desktop integration."""
+import os
+import re
+import subprocess
+import tempfile
+from pathlib import Path
+
+installer = Path(__file__).with_name("install-atomic-appimages.sh")
+versions = dict(re.findall(r"^(ghostty|handy)_version=(\S+)$", installer.read_text(), re.M))
+
+with tempfile.TemporaryDirectory() as temporary_home:
+    home = Path(temporary_home)
+    local_bin = home / ".local/bin"
+    local_bin.mkdir(parents=True)
+
+    # Arrange: simulate extracted AppImages and already-installed launchers.
+    for app, desktop in [("ghostty", "com.mitchellh.ghostty.desktop"), ("handy", "Handy.desktop")]:
+        app_dir = home / f".local/opt/{app}-{versions[app]}"
+        app_dir.mkdir(parents=True)
+        for executable in [app_dir / "AppRun", local_bin / app]:
+            executable.write_text("#!/bin/sh\nexit 0\n")
+            executable.chmod(0o755)
+        (app_dir / ".DirIcon").touch()
+        (app_dir / desktop).write_text(f"[Desktop Entry]\nExec={app}\nTryExec={app}\n")
+        if app == "ghostty":
+            for entry in ["g/ghostty", "x/xterm-ghostty"]:
+                terminfo = app_dir / "share/terminfo" / entry
+                terminfo.parent.mkdir(parents=True, exist_ok=True)
+                terminfo.touch()
+
+    # Act: rerun with the restricted PATH used by the graphical session.
+    subprocess.run(["bash", str(installer)], check=True, env={
+        **os.environ,
+        "HOME": str(home),
+        "XDG_CONFIG_HOME": str(home / ".config"),
+        "XDG_DATA_HOME": str(home / ".local/share"),
+        "PATH": "/usr/local/bin:/usr/bin",
+    })
+
+    # Assert: desktop launches and generated login service use the wrappers.
+    applications = home / ".local/share/applications"
+    for app, desktop in [("ghostty", "com.mitchellh.ghostty.desktop"), ("handy", "Handy.desktop")]:
+        entry = (applications / desktop).read_text()
+        assert f'Exec="{local_bin / app}"\n' in entry, entry
+        assert f"TryExec={local_bin / app}\n" in entry, entry
+    override = home / ".config/systemd/user/app-Handy@autostart.service.d/10-appimage.conf"
+    assert override.read_text() == "[Service]\nExecStart=\nExecStart=%h/.local/bin/handy\n"
+
+print("AppImage desktop integration regression test passed")
