@@ -261,6 +261,8 @@ stow -D --no-folding -d packages/linux -t ~ sway     # unlink
 
 ### Sway (Linux)
 
+Both Sway profiles swap Left Ctrl and Left Alt. Right Ctrl and Right Alt keep their usual functions. Caps Lock sends Escape, and Shift+Caps Lock toggles Caps Lock.
+
 | Action | Keys |
 |--------|------|
 | Focus direction | `Super+h/j/k/l` or `Super+Arrows` |

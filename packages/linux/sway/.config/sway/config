@@ -54,7 +54,7 @@ input type:touchpad {
     middle_emulation enabled
 }
 
-input * xkb_options caps:escape_shifted_capslock
+input * xkb_options "caps:escape_shifted_capslock,ctrl:swap_lalt_lctl"
 
 ### Key bindings
 
