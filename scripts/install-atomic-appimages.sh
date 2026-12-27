@@ -5,6 +5,17 @@ local_bin="$HOME/.local/bin"
 opt_dir="$HOME/.local/opt"
 data_dir="${XDG_DATA_HOME:-$HOME/.local/share}"
 
+# Replace a generated entry itself, even if it currently points elsewhere.
+write_entry() (
+    local dest="$1" mode="$2" tmp
+    shift 2
+    tmp=$(mktemp "$dest.XXXXXX")
+    trap 'rm -f "$tmp"' EXIT
+    "$@" > "$tmp"
+    chmod "$mode" "$tmp"
+    mv -fT "$tmp" "$dest"
+)
+
 # Extract once for reliable launching on Atomic hosts without FUSE 2.
 install_appimage() (
     local app="$1" version="$2" url="$3" checksum="$4" desktop="$5" icon="$6"
@@ -31,11 +42,11 @@ install_appimage() (
 
     install -Dm644 "$app_dir/.DirIcon" "$data_dir/icons/hicolor/256x256/apps/$icon.png"
     # Desktop sessions need not include ~/.local/bin in PATH.
-    sed -e 's/^Categories=$/Categories=Utility;/' \
+    write_entry "$data_dir/applications/$desktop" 644 sed -e 's/^Categories=$/Categories=Utility;/' \
         -e 's/^Comment=Handy$/Comment=Offline speech-to-text/' \
         -e "s|^Exec=$app|Exec=\"$launcher\"|" \
         -e "s|^TryExec=$app$|TryExec=$launcher|" \
-        "$app_dir/$desktop" > "$data_dir/applications/$desktop"
+        "$app_dir/$desktop"
     if [ "$app" = ghostty ]; then
         for entry in g/ghostty x/xterm-ghostty; do
             if [ ! -e "$HOME/.terminfo/$entry" ]; then
@@ -44,15 +55,14 @@ install_appimage() (
         done
     fi
 
-    printf '#!/usr/bin/env bash\nexport APPDIR=%q\nexec "$APPDIR/AppRun" "$@"\n' "$app_dir" > "$launcher"
-    chmod 755 "$launcher"
+    write_entry "$launcher" 755 printf '#!/usr/bin/env bash\nexport APPDIR=%q\nexec "$APPDIR/AppRun" "$@"\n' "$app_dir"
 
     if [ "$app" = handy ]; then
         # Handy's own autostart entry points at the extracted binary, bypassing
         # AppRun's library setup. Keep the override even if Handy rewrites it.
         local dropin="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/app-Handy@autostart.service.d"
         mkdir -p "$dropin"
-        printf '[Service]\nExecStart=\nExecStart=%%h/.local/bin/handy\n' > "$dropin/10-appimage.conf"
+        write_entry "$dropin/10-appimage.conf" 644 printf '[Service]\nExecStart=\nExecStart=%%h/.local/bin/handy\n'
     fi
     echo "$app $version installed to $launcher"
 )

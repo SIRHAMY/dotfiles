@@ -28,22 +28,39 @@ with tempfile.TemporaryDirectory() as temporary_home:
                 terminfo.parent.mkdir(parents=True, exist_ok=True)
                 terminfo.touch()
 
+    # A later launcher symlink must never redirect a repair into another file.
+    foreign = home / "other-program"
+    foreign.write_text("keep this file")
+    foreign.chmod(0o600)
+    (local_bin / "ghostty").unlink()
+    (local_bin / "ghostty").symlink_to(foreign)
+    applications = home / ".local/share/applications"
+    applications.mkdir(parents=True)
+    (applications / "Handy.desktop").symlink_to(foreign)
+    override = home / ".config/systemd/user/app-Handy@autostart.service.d/10-appimage.conf"
+    override.parent.mkdir(parents=True)
+    override.symlink_to(foreign)
+
     # Act: rerun with the restricted PATH used by the graphical session.
-    subprocess.run(["bash", str(installer)], check=True, env={
+    env = {
         **os.environ,
         "HOME": str(home),
         "XDG_CONFIG_HOME": str(home / ".config"),
         "XDG_DATA_HOME": str(home / ".local/share"),
         "PATH": "/usr/local/bin:/usr/bin",
-    })
+    }
+    for _ in range(2):
+        subprocess.run(["bash", str(installer)], check=True, env=env)
+        assert foreign.read_text() == "keep this file"
+        assert foreign.stat().st_mode & 0o777 == 0o600
+        assert not (local_bin / "ghostty").is_symlink()
+        assert os.access(local_bin / "ghostty", os.X_OK)
 
     # Assert: desktop launches and generated login service use the wrappers.
-    applications = home / ".local/share/applications"
     for app, desktop in [("ghostty", "com.mitchellh.ghostty.desktop"), ("handy", "Handy.desktop")]:
         entry = (applications / desktop).read_text()
         assert f'Exec="{local_bin / app}"\n' in entry, entry
         assert f"TryExec={local_bin / app}\n" in entry, entry
-    override = home / ".config/systemd/user/app-Handy@autostart.service.d/10-appimage.conf"
     assert override.read_text() == "[Service]\nExecStart=\nExecStart=%h/.local/bin/handy\n"
 
 print("AppImage desktop integration regression test passed")
