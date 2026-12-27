@@ -316,8 +316,8 @@ check-atomic-sway-prerequisites:
       echo "Run this setup on a booted Fedora Sway Atomic host." >&2
       exit 1
     fi
-    if ! command -v stow >/dev/null || ! command -v git >/dev/null; then
-      echo "Install Git and GNU Stow on the host before running setup. See README.md." >&2
+    if ! command -v stow >/dev/null || ! command -v git >/dev/null || ! command -v zsh >/dev/null; then
+      echo "Install Git, GNU Stow, and Zsh on the host before running setup. See README.md." >&2
       exit 1
     fi
 
@@ -733,7 +733,7 @@ install-handy:
 install-cliphist:
     #!/usr/bin/env bash
     set -euo pipefail
-    if command -v cliphist >/dev/null; then
+    if [ -x "$HOME/.local/bin/cliphist" ] || command -v cliphist >/dev/null; then
         echo "cliphist already installed, skipping."
         exit 0
     fi
@@ -753,8 +753,11 @@ install-cliphist:
     fi
     url="https://github.com/sentriz/cliphist/releases/download/v${version}/v${version}-linux-${cliphist_arch}"
     echo "Downloading $url"
-    curl -fsSL "$url" -o "$local_bin/cliphist"
-    chmod 755 "$local_bin/cliphist"
+    stage=$(mktemp "$local_bin/.cliphist.XXXXXX")
+    trap 'rm -f "$stage"' EXIT
+    curl -fsSL "$url" -o "$stage"
+    chmod 755 "$stage"
+    mv -fT "$stage" "$local_bin/cliphist"
     echo "cliphist installed to $local_bin/cliphist"
 
 # Install flatpak apps

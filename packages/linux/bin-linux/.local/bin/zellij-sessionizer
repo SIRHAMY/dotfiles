@@ -7,37 +7,33 @@ if [[ -n "$ZELLIJ" ]]; then
     exit 1
 fi
 
-# Get existing zellij sessions
-active_sessions=$(zellij list-sessions --short 2>/dev/null)
+export PATH="$HOME/.local/bin:$PATH"
+zellij_bin=$(type -P zellij) || { echo "Install zellij to open projects." >&2; exit 1; }
+terminal=$(type -P ghostty || type -P foot) || { echo "Install Ghostty or Foot." >&2; exit 1; }
+type -P fzf >/dev/null || { echo "Install fzf to select projects." >&2; exit 1; }
 
-# Build the project list, marking active sessions with *
-project_root="$HOME/code"
-[[ -d "$project_root" ]] || project_root="$HOME/Code"
+# Session names are shared across roots. Prefer ~/Code on collisions, like zp.
+active_sessions=$("$zellij_bin" list-sessions --short 2>/dev/null)
+declare -A projects
 project_list=""
-for dir in "$project_root"/*/; do
+for dir in "$HOME"/Code/*/ "$HOME"/code/*/; do
     [[ -d "$dir" ]] || continue
     name=$(basename "$dir")
-    if echo "$active_sessions" | grep -qx "$name"; then
-        project_list+="* $name"$'\n'
-    else
-        project_list+="  $name"$'\n'
+    [[ -n "${projects[$name]:-}" ]] && continue
+    projects[$name]=${dir%/}
+    marker=" "
+    if grep -Fxq -- "$name" <<< "$active_sessions"; then
+        marker="*"
     fi
+    project_list+="$marker $name"$'\n'
 done
 
-# Pipe to fzf for selection
-selected=$(echo -n "$project_list" | fzf --reverse --prompt="project > ")
-
-# Exit cleanly if nothing selected
+selected=$(printf '%s' "$project_list" | fzf --reverse --prompt="project > ")
 [[ -z "$selected" ]] && exit 0
+name=${selected:2}
 
-# Strip the leading marker and whitespace
-name=$(echo "$selected" | sed 's/^[* ] *//')
-
-# Launch the selected project independently of the picker.
-if command -v ghostty >/dev/null; then
-    terminal=(ghostty "--working-directory=$project_root/$name" -e)
-else
-    terminal=(foot "--working-directory=$project_root/$name")
-fi
-printf -v launch_command '%q ' "${terminal[@]}" "$HOME/.local/bin/zellij" -l dev attach "$name" -c
+# Sway starts the terminal with its own PATH, independent of the picker.
+launch=("$terminal" "--working-directory=${projects[$name]}")
+[[ ${terminal##*/} == ghostty ]] && launch+=(-e)
+printf -v launch_command '%q ' "${launch[@]}" "$zellij_bin" -l dev attach "$name" -c
 swaymsg exec "$launch_command"

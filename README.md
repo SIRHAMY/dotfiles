@@ -130,25 +130,36 @@ Then plain `just setup` works again. See §15 for the remote-profile path and fu
 Boot and update stock Fedora Sway Atomic first. Check the touchpad and suspend before applying personal settings. Install the bootstrap tools on the host if they are missing, then reboot into the updated deployment.
 
 ```sh
-rpm-ostree install --allow-inactive git just stow ibm-plex-sans-fonts ibm-plex-mono-fonts
+rpm-ostree install --allow-inactive git just stow zsh fzf ibm-plex-sans-fonts ibm-plex-mono-fonts
 ```
 
-Clone the Atomic branch (if needed), then preview and link the workstation settings.
+Clone the repository if needed. For a private AI checkout, install GitHub CLI and configure HTTPS credentials in the machine-local Git config before setup. This keeps `~/.gitconfig` available for Stow. To defer the private checkout, skip the authentication block and export `DOTFILES_SKIP_AI_DOTFILES=1`.
+
+```bash
+(
+  export GIT_CONFIG_GLOBAL="${XDG_CONFIG_HOME:-$HOME/.config}/git/config"
+  mkdir -p "$(dirname "$GIT_CONFIG_GLOBAL")"
+  gh auth login --git-protocol https
+  gh auth setup-git
+)
+```
+
+Install Zellij separately to use the project launcher. It searches both `~/Code` and `~/code`, preferring `~/Code` for matching names. Preview and link the workstation settings.
 
 ```sh
-git clone --branch fedora-atomic-sway-workstation https://github.com/SIRHAMY/dotfiles.git ~/code/dotfiles
+git clone https://github.com/SIRHAMY/dotfiles.git ~/code/dotfiles
 cd ~/code/dotfiles
 just plan profile=fedora-atomic-sway-workstation
 just setup profile=fedora-atomic-sway-workstation
 ```
 
-This profile links Zsh, tmux, Zellij, Neovim, Yazi, Git, Ghostty, Zed, and Waybar settings, plus the shared Zellij tab-switcher helper. Fedora provides the login session and base Sway configuration; the `sway-atomic` package adds natural scrolling, tap-to-click, Caps Lock as Escape (Shift+Caps Lock toggles Caps Lock), and disabled touchscreen input through Fedora’s per-user `config.d` drop-ins. The profile also applies the HAMY window theme, wallpaper, shared swaylock theme, and matching Dunst notification colors. Setup prefers dark desktop appearance through GSettings and the desktop portal. If the Google Chrome Flatpak is installed, setup sets it as the default browser without replacing other MIME associations. The Atomic profile adds the personal workspace, movement, layout, screenshot, scratchpad, and launcher shortcuts on top of stock Sway, using Fedora’s Rofi launcher with a matching HAMY dark theme and Ghostty as the preferred terminal (with Foot as the Mod+Enter fallback). It installs cliphist for clipboard history and checksum-pinned Ghostty and Handy AppImages under `~/.local/opt`, with launchers in `~/.local/bin` and desktop entries. Ghostty uses the [community AppImage linked by its documentation](https://ghostty.org/docs/install/binary#universal-appimage); Handy uses its [official release](https://github.com/cjpais/Handy/releases). Run `just install-atomic-appimages` to install them independently. Existing extracted AppImages are reused, and rerunning refreshes their launchers, desktop entries, and Handy’s systemd autostart override. Remove the corresponding user launcher before rerunning to install a newer pinned version. Install other apps separately. Atomic setup also sets Zsh as the login shell when run in an interactive terminal; authenticate when prompted (or run `just setup-login-shell interactive` separately). Waybar uses Fedora’s TuneD-compatible power-profile service to cycle power saver, balanced, and performance beside the caffeine toggle. The stock NetworkManager tray applet handles Wi-Fi selection; the signal-strength and bandwidth indicators are display-only. Fedora still manages the session, display configuration, media keys, and idle behavior. The profile also clones or updates the private AI dotfiles into `~/code/ai-dotfiles` and runs its linking recipe. Authenticate to GitHub over HTTPS first (for example, `gh auth login` followed by `gh auth setup-git`), or set `DOTFILES_SKIP_AI_DOTFILES=1` when running setup to defer private configuration. To sync AI preferences independently after signing in, run:
+This profile links Zsh, tmux, Zellij, Neovim, Yazi, Git, Ghostty, Zed, and Waybar settings, plus the shared Zellij tab-switcher helper. Fedora provides the login session and base Sway configuration; the `sway-atomic` package adds natural scrolling, tap-to-click, Caps Lock as Escape (Shift+Caps Lock toggles Caps Lock), and disabled touchscreen input through Fedora’s per-user `config.d` drop-ins. The profile also applies the HAMY window theme, wallpaper, shared swaylock theme, and matching Dunst notification colors. Setup prefers dark desktop appearance through GSettings and the desktop portal. If the Google Chrome Flatpak is installed, setup sets it as the default browser without replacing other MIME associations. The Atomic profile adds the personal workspace, movement, layout, screenshot, scratchpad, and launcher shortcuts on top of stock Sway, using Fedora’s Rofi launcher with a matching HAMY dark theme and Ghostty as the preferred terminal (with Foot as the Mod+Enter fallback). It installs cliphist for clipboard history and checksum-pinned Ghostty and Handy AppImages under `~/.local/opt`, with launchers in `~/.local/bin` and desktop entries. Ghostty uses the [community AppImage linked by its documentation](https://ghostty.org/docs/install/binary#universal-appimage); Handy uses its [official release](https://github.com/cjpais/Handy/releases). Run `just install-atomic-appimages` to install them independently. Existing extracted AppImages are reused, and rerunning refreshes their launchers, desktop entries, and Handy’s systemd autostart override. Remove the corresponding user launcher before rerunning to install a newer pinned version. Install other apps separately. Atomic setup also sets Zsh as the login shell when run in an interactive terminal; authenticate when prompted (or run `just setup-login-shell interactive` separately). Waybar uses Fedora’s TuneD-compatible power-profile service to cycle power saver, balanced, and performance beside the caffeine toggle. The stock NetworkManager tray applet handles Wi-Fi selection; the signal-strength and bandwidth indicators are display-only. Fedora still manages the session, display configuration, media keys, and idle behavior. The profile also clones or updates the private AI dotfiles into `~/code/ai-dotfiles` and runs its linking recipe. To sync AI preferences independently after signing in, run:
 
 ```sh
 just setup-ai-dotfiles profile=fedora-atomic-sway-workstation
 ```
 
-To remove the links, run `just unstow-all profile=fedora-atomic-sway-workstation` from the same checkout.
+To remove this checkout’s links, run `just unstow-all profile=fedora-atomic-sway-workstation` from the same checkout. AI links, installed apps, browser preferences, appearance, and login shell changes persist independently.
 
 ### Zed settings
 

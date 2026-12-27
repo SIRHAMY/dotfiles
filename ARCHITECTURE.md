@@ -9,7 +9,7 @@ The [README](README.md) contains commands and operational details. This document
 | Profile | Needs | Boundary |
 | --- | --- | --- |
 | `linux-workstation` | Fedora CLI tools, Ghostty, Sway desktop, OpenCode Web through Tailscale | Full interactive workstation |
-| `fedora-atomic-sway-workstation` | Fedora Sway Atomic with Git, Just, and GNU Stow | Personal user settings and Waybar on the stock Sway session |
+| `fedora-atomic-sway-workstation` | Fedora Sway Atomic with Git, Just, GNU Stow, and Zsh | Personal user settings and Waybar on the stock Sway session |
 | `mac-workstation` | Homebrew CLI tools, Ghostty, AeroSpace desktop | macOS equivalents of the shared environment |
 | `linux-remote` | Headless CLI tools on apt/dnf systems, OpenCode backend, AI config, optional EFS | No desktop packages or Tailscale dependency |
 

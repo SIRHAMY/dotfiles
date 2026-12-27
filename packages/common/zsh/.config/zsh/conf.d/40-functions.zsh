@@ -3,10 +3,10 @@ zp() {
   local active_sessions=$(zellij list-sessions --short 2>/dev/null)
   local project_list=""
   typeset -A project_paths
-  local roots=("$HOME/Code" "/workspaces")
+  local roots=("$HOME/Code" "$HOME/code" "/workspaces")
   for root in "${roots[@]}"; do
     [[ -d "$root" ]] || continue
-    for dir in "$root"/*/; do
+    for dir in "$root"/*(-/N); do
       [[ -d "$dir" ]] || continue
       local name=$(basename "$dir")
       # First root wins on name collisions; preserves $HOME/Code precedence.

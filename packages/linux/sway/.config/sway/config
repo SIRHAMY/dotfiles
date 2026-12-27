@@ -216,6 +216,7 @@ bindsym $mod+r mode "resize"
 ### Autostart
 exec eval $(gnome-keyring-daemon --start --components=secrets)
 exec waybar
+exec nm-applet --indicator
 exec mako
 exec dropbox start -i
 exec wl-paste --watch $HOME/.local/bin/cliphist store
