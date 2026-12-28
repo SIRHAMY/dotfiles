@@ -4,7 +4,9 @@ set -euo pipefail
 : "${DOTFILES_PROFILE:=linux-remote}"
 export DOTFILES_PROFILE
 
-if ! command -v just >/dev/null; then
+if [[ "$DOTFILES_PROFILE" == fedora-atomic-sway-workstation ]]; then
+  bash "$(dirname "$0")/scripts/atomic-prerequisites.sh"
+elif ! command -v just >/dev/null; then
   echo "bootstrap.sh: 'just' not found on PATH." >&2
   echo "Install with: curl --proto '=https' --tlsv1.2 -sSf https://just.systems/install.sh | bash -s -- --to /usr/local/bin" >&2
   exit 1

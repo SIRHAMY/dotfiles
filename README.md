@@ -93,7 +93,7 @@ For an OS-specific package (e.g. `tmux-macos` on first divergence): create under
 
 **Prerequisites (manual, one-time):**
 
-Fedora:
+Conventional Fedora (for Sway Atomic, use the [Atomic instructions](#fedora-sway-atomic-workstation) below):
 ```sh
 sudo dnf install -y just stow git
 ```
@@ -130,12 +130,23 @@ Then plain `just setup` works again. See §15 for the remote-profile path and fu
 Boot and update stock Fedora Sway Atomic first. Check the touchpad and suspend before applying personal settings. Install the bootstrap tools on the host if they are missing, then reboot into the updated deployment.
 
 ```sh
-rpm-ostree install --allow-inactive git just stow zsh fzf ibm-plex-sans-fonts ibm-plex-mono-fonts
+rpm-ostree install --allow-inactive git just stow zsh fzf jq ibm-plex-sans-fonts ibm-plex-mono-fonts
 ```
+
+**After a rollback or recovery**, run the standalone check from an existing checkout. It works even if Just is missing.
+
+```sh
+cd ~/code/dotfiles
+bash scripts/atomic-prerequisites.sh
+```
+
+The check reports missing commands and font packages and prints a targeted repair command. To stage only the missing packages, run `bash scripts/atomic-prerequisites.sh --install`. Reboot into the new deployment, then repeat the check. A live install only verifies the current session. A staged deployment can still fail to finalize or be skipped at boot.
+
+`just check-atomic-sway-prerequisites` runs the same check. Atomic setup stops before linking files if a prerequisite is missing. The project launcher uses fzf, and the Zellij tab switcher uses fzf and jq. Zellij itself remains a separate install.
 
 **Keep Bash as the account login shell on Atomic.** Finding Zsh in the current session does not guarantee it exists in the next deployment. An account pointing to a missing shell can lose both graphical and console login. Atomic setup leaves the account unchanged. Ghostty uses Zsh, and the managed AppImage launcher falls back to Bash if Zsh is missing.
 
-For an existing machine, check `getent passwd "$USER" | cut -d: -f7`. If it ends in `/zsh`, run `chsh -s /bin/bash` once and verify the result before logging out. Keep Zsh installed for Ghostty and Zellij. From the updated checkout, run `just install-atomic-appimages` to refresh existing managed launchers.
+For an existing machine, check `getent passwd "$USER" | cut -d: -f7`. If it ends in `/zsh`, run `chsh -s /bin/bash` once and verify the result before logging out. Keep Zsh installed for Ghostty and Zellij. From the updated checkout, run `just install-atomic-appimages` to refresh existing managed launchers. If Just is unavailable, run `bash scripts/install-atomic-appimages.sh` directly.
 
 Clone the repository if needed. For a private AI checkout, install GitHub CLI and configure HTTPS credentials in the machine-local Git config before setup. This keeps `~/.gitconfig` available for Stow. To defer the private checkout, skip the authentication block and export `DOTFILES_SKIP_AI_DOTFILES=1`.
 
