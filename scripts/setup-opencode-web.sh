@@ -32,26 +32,6 @@ verify_user_systemd() {
   systemctl --user show-environment >/dev/null 2>&1 || fail "cannot access the user systemd manager; start a user session with a working systemd user bus."
 }
 
-verify_tailscale() {
-  local tailscale_status
-
-  require_command tailscale
-  if ! tailscale_status="$(tailscale status --json 2>/dev/null)"; then
-    fail "Tailscale is unavailable; connect it and rerun."
-  fi
-
-  if [[ ! "$tailscale_status" =~ \"BackendState\"[[:space:]]*:[[:space:]]*\"Running\" ]]; then
-    fail "Tailscale is disconnected; connect it and rerun."
-  fi
-}
-
-verify_profile() {
-  case "$profile" in
-    linux-workstation|linux-remote) ;;
-    *) fail "expected Linux profile, got '${profile:-empty}'." ;;
-  esac
-}
-
 verify_phase() {
   case "$phase" in
     migrate|provision) ;;
@@ -179,13 +159,10 @@ validate_server_env() {
   fi
 }
 
-verify_profile
+[ "$profile" = linux-remote ] || fail "OpenCode Web requires the linux-remote profile."
 verify_phase
 verify_opencode
 verify_user_systemd
-if [ "$profile" = "linux-workstation" ]; then
-  verify_tailscale
-fi
 mkdir -p "$config_dir"
 migrate_default_config
 report_higher_precedence_config
@@ -204,7 +181,3 @@ fi
 systemctl --user daemon-reload
 loginctl enable-linger "$USER"
 systemctl --user enable --now opencode-web.service
-
-if [ "$profile" = "linux-workstation" ]; then
-  tailscale serve --bg http://127.0.0.1:4096
-fi

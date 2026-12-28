@@ -1,13 +1,7 @@
-os := `uname -s`
-
-# Profile-aware package classification (WRK-002). Profile-aware recipes
-# (`setup`, `all`, `check-conflicts`, `unstow-all`, `restow`, `plan`) all
-# resolve a profile via `_profile-context` and pick from these vars.
-packages_common_cli         := "zsh tmux zellij nvim yazi git bash bin ssh"
+# Atomic uses the host's Bash and SSH defaults. Mac and remote add both packages.
+packages_common             := "zsh tmux zellij nvim yazi git bin"
 packages_common_workstation := "ghostty zed"
-packages_common_atomic      := "zsh tmux zellij nvim yazi git ghostty zed bin"
 packages_linux_atomic       := "sway-atomic swaylock waybar rofi dunst bin-linux"
-packages_linux_workstation  := "zsh-linux bin-linux sway swaylock waybar mako wofi fontconfig environment.d opencode-web"
 packages_linux_remote       := "zsh-linux zsh-remote bash-remote opencode-web"
 packages_macos_workstation  := "zsh-macos aerospace sketchybar"
 
@@ -23,11 +17,7 @@ all profile="":
     if [ -n "$os_pkgs" ]; then
       just _stow-bucket "$os_bucket" $os_pkgs
     fi
-    if [ "$profile" = fedora-atomic-sway-workstation ]; then
-      echo "Done. Portable workstation settings linked."
-    else
-      echo "Done. Run 'just reload' on Linux to reload sway/waybar."
-    fi
+    echo "Done. Settings linked for $profile."
 
 # Unlink everything (reversibility — PRD NFR). OS bucket unwinds first so any
 # OS-specific directory guards get cleaned up before the common owner.
@@ -130,9 +120,9 @@ setup profile="":
     echo "Setup: profile=$profile (resolved from $source)"
     echo "Setting up for $(uname -s)..."
     just "$deps_recipe"
-    case "$profile" in
-        linux-workstation|linux-remote) just setup-opencode-web "$profile" migrate ;;
-    esac
+    if [ "$profile" = linux-remote ]; then
+        just setup-opencode-web "$profile" migrate
+    fi
     just all profile="$profile"
     case "$profile" in
         fedora-atomic-sway-workstation)
@@ -141,10 +131,6 @@ setup profile="":
             just install-cliphist
             just install-atomic-appimages
             just setup-ai-dotfiles "$profile"
-            ;;
-        linux-workstation)
-            just setup-opencode-web "$profile" provision
-            just setup-sway-session
             ;;
         linux-remote)
             just setup-opencode-web "$profile" provision
@@ -160,6 +146,9 @@ setup-ai-dotfiles profile="":
     set -euo pipefail
     profile="{{profile}}"
     profile="${profile#profile=}"
+    if [ -n "$profile" ]; then
+      just _profile-context "$profile" >/dev/null
+    fi
     if [ "$profile" = fedora-atomic-sway-workstation ]; then
       export AI_DOTFILES_DIR="${AI_DOTFILES_DIR:-$HOME/code/ai-dotfiles}"
       export AI_DOTFILES_REPO="${AI_DOTFILES_REPO:-https://github.com/SIRHAMY/ai-dotfiles.git}"
@@ -206,7 +195,7 @@ _profile-context profile="":
 
     os="$(uname -s)"
     case "$os" in
-      Linux)  valid="linux-workstation linux-remote fedora-atomic-sway-workstation" ;;
+      Linux)  valid="fedora-atomic-sway-workstation linux-remote" ;;
       Darwin) valid="mac-workstation" ;;
       *)      echo "Unsupported OS: $os" >&2; exit 2 ;;
     esac
@@ -244,20 +233,16 @@ _profile-context profile="":
 
     # Derive dispatch context.
     case "$profile" in
-      linux-workstation) common_pkgs="{{packages_common_cli}} {{packages_common_workstation}}"
-                         os_bucket="linux"
-                         os_pkgs="{{packages_linux_workstation}}"
-                         deps_recipe="install-deps-linux-workstation" ;;
       fedora-atomic-sway-workstation)
-                         common_pkgs="{{packages_common_atomic}}"
+                         common_pkgs="{{packages_common}} {{packages_common_workstation}}"
                          os_bucket="linux"
                          os_pkgs="{{packages_linux_atomic}}"
                          deps_recipe="check-atomic-sway-prerequisites" ;;
-      linux-remote)      common_pkgs="{{packages_common_cli}}"
+      linux-remote)      common_pkgs="{{packages_common}} bash ssh"
                          os_bucket="linux"
                          os_pkgs="{{packages_linux_remote}}"
                          deps_recipe="install-deps-linux-remote" ;;
-      mac-workstation)   common_pkgs="{{packages_common_cli}} {{packages_common_workstation}}"
+      mac-workstation)   common_pkgs="{{packages_common}} bash ssh {{packages_common_workstation}}"
                          os_bucket="macos"
                          os_pkgs="{{packages_macos_workstation}}"
                          deps_recipe="install-deps-mac-workstation" ;;
@@ -338,35 +323,7 @@ configure-atomic-appearance:
     gsettings set org.gnome.desktop.interface gtk-theme Adwaita-dark
     echo "Dark desktop appearance set."
 
-# Install dependencies for the linux-workstation profile (Fedora dnf + GUI deps).
-# Profile-blind: assumes it is being invoked on a Fedora host. Body lifted from
-# the Linux branch of the legacy `install-deps` recipe (WRK-002 P3).
-[private]
-install-deps-linux-workstation:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    # Enable COPR repos for packages not in default Fedora repos
-    sudo dnf copr enable atim/lazygit -y
-    deps=(stow zsh zoxide fzf tmux neovim fd-find lazygit sway swaylock swayidle waybar mako wofi \
-          grim slurp wl-clipboard wtype brightnessctl playerctl gtk-layer-shell \
-          zsh-autosuggestions zsh-syntax-highlighting \
-          ibm-plex-sans-fonts ibm-plex-mono-fonts \
-           network-manager-applet nm-connection-editor gnome-keyring flatpak jq)
-    echo "Installing with dnf: ${deps[*]}"
-    sudo dnf install -y "${deps[@]}"
-    just install-zellij
-    just install-yazi
-    just install-resvg
-    just install-codex
-    just install-opencode
-    just install-flatpaks
-    just install-handy
-    just install-cliphist
-
-# Install dependencies for the linux-remote profile (apt or dnf, CLI-only set,
-# no GRUB/NVIDIA/flatpak/sway). Detects the package manager at runtime; fails
-# loud on anything other than apt-get or dnf. Binary installers are idempotent
-# and cover tools where distro packages can lag remote-profile requirements.
+# Remote CLI dependencies use apt or dnf and pinned or upstream tools where needed.
 [private]
 install-deps-linux-remote:
     #!/usr/bin/env bash
@@ -521,26 +478,6 @@ install-neovim:
     echo "nvim installed to $local_bin/nvim"
     "$local_bin/nvim" --version | head -n1
 
-# Install resvg from prebuilt binary (SVG renderer, used by yazi for previews)
-[private]
-install-resvg:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if command -v resvg >/dev/null; then
-        echo "resvg already installed, skipping."
-        exit 0
-    fi
-    echo "Installing resvg from GitHub release..."
-    local_bin="$HOME/.local/bin"
-    mkdir -p "$local_bin"
-    tmpdir=$(mktemp -d)
-    trap 'rm -rf "$tmpdir"' EXIT
-    url="https://github.com/linebender/resvg/releases/latest/download/resvg-linux-x86_64.tar.gz"
-    echo "Downloading $url"
-    curl -fsSL "$url" | tar -xz -C "$tmpdir"
-    install -m 755 "$tmpdir/resvg" "$local_bin/resvg"
-    echo "resvg installed to $local_bin/resvg"
-
 # Install lazygit from prebuilt binary. Lazygit's release filename embeds the
 # version (e.g., lazygit_0.42.0_Linux_x86_64.tar.gz), so we query the GitHub
 # API for the latest tag before constructing the URL.
@@ -683,42 +620,8 @@ install-opencode:
     fi
     echo "OpenCode $opencode_version installed at $opencode_bin."
 
-# Install Handy speech-to-text from GitHub release. Handy ships signed .rpm
-# packages; install via dnf so the desktop entry and /usr/bin/handy land in the
-# normal places. Skip-if-installed matches the lazygit/gh pattern — manual
-# `sudo dnf remove Handy && just install-handy` to bump versions.
-[private]
-install-handy:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if command -v handy >/dev/null; then
-        echo "handy already installed, skipping."
-        exit 0
-    fi
-    echo "Installing Handy from GitHub release..."
-    tmpdir=$(mktemp -d)
-    trap 'rm -rf "$tmpdir"' EXIT
-    arch=$(uname -m)
-    case "$arch" in
-        x86_64|aarch64) ;;
-        *) echo "Unsupported arch for handy: $arch" >&2; exit 1 ;;
-    esac
-    version=$(curl -fsSL "https://api.github.com/repos/cjpais/Handy/releases/latest" \
-        | grep -oE '"tag_name": *"v[^"]+"' | head -n1 | sed -E 's/.*"v([^"]+)".*/\1/')
-    if [ -z "$version" ]; then
-        echo "Failed to resolve Handy latest version from GitHub API." >&2
-        exit 1
-    fi
-    rpm_name="Handy-${version}-1.${arch}.rpm"
-    url="https://github.com/cjpais/Handy/releases/download/v${version}/${rpm_name}"
-    echo "Downloading $url"
-    curl -fsSL -o "$tmpdir/${rpm_name}" "$url"
-    sudo dnf install -y "$tmpdir/${rpm_name}"
-    echo "handy installed."
-
 # Install cliphist (clipboard history manager) from GitHub release. Release
-# artifacts are bare binaries named v<ver>-linux-<arch> (no archive). Skip-if-
-# installed matches the gh/handy pattern.
+# artifacts are bare binaries named v<ver>-linux-<arch> (no archive).
 [private]
 install-cliphist:
     #!/usr/bin/env bash
@@ -750,70 +653,12 @@ install-cliphist:
     mv -fT "$stage" "$local_bin/cliphist"
     echo "cliphist installed to $local_bin/cliphist"
 
-# Install flatpak apps
-[private]
-install-flatpaks:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-    flatpak install -y flathub md.obsidian.Obsidian
-    # Force XWayland: native Wayland render path crashes on Nvidia (window never maps)
-    flatpak override --user --nosocket=wayland md.obsidian.Obsidian
-    echo "Flatpak apps installed."
-
-# Install sway session entry (auto-detects NVIDIA at login time)
-setup-sway-session:
-    #!/usr/bin/env bash
-    set -euo pipefail
-
-    # Install sway-launch to a system-wide path so the display manager can find it
-    sudo install -m 755 packages/linux/bin-linux/.local/bin/sway-launch /usr/local/bin/sway-launch
-    echo "Installed /usr/local/bin/sway-launch"
-
-    # Add a login session entry that uses sway-launch
-    printf '%s\n' \
-        '[Desktop Entry]' \
-        'Name=Sway (Custom)' \
-        'Comment=Sway via sway-launch (auto-detects NVIDIA)' \
-        'Exec=/usr/local/bin/sway-launch' \
-        'Type=Application' \
-        'DesktopNames=sway;wlroots' \
-        | sudo tee /usr/share/wayland-sessions/sway-custom.desktop > /dev/null
-    echo "Installed /usr/share/wayland-sessions/sway-custom.desktop"
-
-    # Remove the old nvidia-only session entry if present
-    if [[ -f /usr/share/wayland-sessions/sway-nvidia.desktop ]]; then
-        sudo rm /usr/share/wayland-sessions/sway-nvidia.desktop
-        echo "Removed old sway-nvidia.desktop"
-    fi
-
-    # NVIDIA-specific kernel configuration
-    if lspci | grep -qi nvidia; then
-        echo "NVIDIA GPU detected. Installing kernel compatibility..."
-
-        # Enable DRM kernel modesetting (required for Wayland)
-        echo 'options nvidia_drm modeset=1 fbdev=1' | sudo tee /etc/modprobe.d/nvidia-drm.conf
-        echo "Installed /etc/modprobe.d/nvidia-drm.conf"
-
-        # Add nvidia_drm.modeset=1 to kernel cmdline if not already present
-        if ! grep -q 'nvidia_drm.modeset=1' /etc/default/grub; then
-            sudo sed -i 's/GRUB_CMDLINE_LINUX="\(.*\)"/GRUB_CMDLINE_LINUX="\1 nvidia_drm.modeset=1 nvidia_drm.fbdev=1"/' /etc/default/grub
-            sudo grub2-mkconfig -o /boot/grub2/grub.cfg
-            echo "Updated GRUB cmdline. A reboot is required for kernel params to take effect."
-        else
-            echo "GRUB cmdline already has nvidia_drm.modeset=1"
-        fi
-    else
-        echo "No NVIDIA GPU detected, skipping kernel config."
-    fi
-
-# Reload running apps to pick up config changes
+# Reload the running Sway desktop after editing linked settings.
 reload:
     #!/usr/bin/env bash
-    echo "Reloading apps..."
-    if [ "{{os}}" = "Linux" ]; then
-        pgrep waybar >/dev/null && killall -SIGUSR2 waybar && echo "Reloaded waybar" || true
-        pgrep mako >/dev/null && makoctl reload && echo "Reloaded mako" || true
-        pgrep sway >/dev/null && swaymsg reload >/dev/null && echo "Reloaded sway" || true
+    set -euo pipefail
+    if [[ -n "${SWAYSOCK:-}" ]]; then
+        swaymsg reload
+        pkill -USR2 -x -u "$(id -u)" waybar || true
+        if pgrep -x -u "$(id -u)" dunst >/dev/null; then dunstctl reload; fi
     fi
-    echo "Done!"

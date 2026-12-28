@@ -1,6 +1,12 @@
 # dotfiles
 
-Public configuration files for my development environment, managed with [GNU Stow](https://www.gnu.org/software/stow/) and `just`. Targets Fedora (sway-based personal box) and macOS (work Mac, AeroSpace-based) from a single source tree.
+Personal development settings managed with [GNU Stow](https://www.gnu.org/software/stow/) and `just`.
+
+| Profile | Environment | Setup guide |
+| --- | --- | --- |
+| `fedora-atomic-sway-workstation` | Fedora Sway Atomic desktops and laptops | [Atomic setup](#fedora-sway-atomic-workstation) |
+| `linux-remote` | Headless development with apt or dnf | [Remote setup](#15-remote-profile) |
+| `mac-workstation` | macOS with Homebrew, AeroSpace, and SketchyBar | [Mac setup](#8-macos-setup) |
 
 **This repo is for public configs only.** No secrets, API keys, or private tooling.
 
@@ -8,11 +14,11 @@ See [Architecture](ARCHITECTURE.md) for machine requirements, configuration owne
 
 ## 1. What this repo is
 
-A stow-managed dotfiles repo split into three buckets — `packages/common/`, `packages/linux/`, `packages/macos/`. `just setup` on either OS produces a working terminal (Ghostty), shell (zsh + plugins + zoxide + fzf), editor (nvim/LazyVim), multiplexers (zellij, tmux), file manager (yazi), and window manager config (sway on Linux, AeroSpace on Mac). Editing OS-specific config means editing a file whose path names the OS — no `case $OSTYPE` inside config bodies.
+Every profile links settings from `packages/common/` and its OS bucket. Atomic builds on Fedora’s stock Sway session. It checks host prerequisites and installs selected user applications. The remote and Mac profiles install their own dependencies.
 
 ## 2. The three-rule taxonomy
 
-1. **Package split.** Every stow package lives under exactly one of `packages/{common,linux,macos}/<pkg>/`. Common is linked everywhere; linux/macos buckets are linked only on the matching OS.
+1. **Package split.** Every stow package lives under exactly one of `packages/{common,linux,macos}/<pkg>/`. Profiles select shared packages and add only packages for their OS.
 2. **`conf.d/` loader pattern.** Shared-but-divergent apps (today: zsh; scaffolded for tmux) ship a loader in the common package that sources a lexicographic glob of `conf.d/*` snippets, then `conf.d/os.<key>/*` snippets where `<key>` is `uname -s` lowercased (`linux` or `darwin`).
 3. **Filesystem-based OS branching.** OS branches live in filenames and directory paths, not in `case $OSTYPE` / `if [[ Darwin ]]` inside config bodies. The loader's one-line dispatch is the only OS conditional in any config file.
 
@@ -33,7 +39,7 @@ The load-bearing invariant of the architecture:
 ```
 ~/.config/zsh/                                         (stowed)
 ├── .zshrc                                             ← loader (common/zsh)
-├── .zshenv                                            ← brew shellenv (Mac only, from zsh-macos)
+├── .zshenv                                            ← from zsh-macos or zsh-remote
 └── conf.d/
     ├── .gitkeep                                       ← dir-guard, owned by common/zsh
     ├── 10-shell.zsh                                   ← common
@@ -41,7 +47,7 @@ The load-bearing invariant of the architecture:
     ├── 30-path.zsh                                    ← common
     ├── 40-functions.zsh                               ← common
     ├── 50-aliases.zsh                                 ← common
-    ├── os.linux/                                      ← only on Linux
+    ├── os.linux/                                      ← linux-remote
     │   ├── 10-plugins.zsh                             ← /usr/share/zsh-* sources
     │   ├── 20-aliases.zsh                             ← alias vim='vimx'
     │   └── 30-paths.zsh                               ← cargo + opencode
@@ -85,45 +91,13 @@ Scenario: add `starship` as a common package.
 3. `just plan` to verify no conflicts.
 4. `git commit && just restow` (or `just setup` for the full pass).
 
-For an OS-specific package (e.g. `tmux-macos` on first divergence): create under `packages/macos/`, register in `packages_macos`, and if it contributes to a shared directory drop a `.gitkeep` in the common owner per Rule 1.
+For an OS-specific package (e.g. `tmux-macos` on first divergence): create under `packages/macos/`, register in `packages_macos_workstation`, and if it contributes to a shared directory drop a `.gitkeep` in the common owner per Rule 1.
 
 **Note on `--no-folding`:** every stow invocation in `justfile` passes `--no-folding`. Stow's tree-folding will collapse single-package directories into one symlink, which breaks cross-bucket sharing of directories like `~/.config/zsh/`. `.gitkeep` placeholders alone are insufficient when packages live under different `-d` (stow-dir) values, so the helpers (`_stow-bucket`, `_stow-bucket-flag`, `_plan-bucket`) all force `--no-folding`.
 
 ## 7. Per-OS install instructions
 
-**Prerequisites (manual, one-time):**
-
-Conventional Fedora (for Sway Atomic, use the [Atomic instructions](#fedora-sway-atomic-workstation) below):
-```sh
-sudo dnf install -y just stow git
-```
-
-macOS:
-```sh
-# Install Homebrew first if you don't have it:
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-brew install just stow git
-```
-
-**Then on either OS:**
-
-```sh
-git clone git@github.com:SIRHAMY/dotfiles.git ~/Code/dotfiles
-cd ~/Code/dotfiles
-just setup profile=linux-workstation   # Fedora desktop
-# or
-just setup profile=mac-workstation     # Mac
-```
-
-`just setup profile=<name>` prepares dependencies and links the profile's settings with Stow. The conventional Fedora workstation and Mac profiles install dependencies and the pinned OpenCode version. `linux-workstation` also runs `setup-sway-session`. The Fedora Sway Atomic profile checks for its prerequisites and links user settings.
-
-**Profile is required** — `just setup` with no profile and no `$DOTFILES_PROFILE` exits with a list of valid profiles for the current OS. For ergonomic muscle memory, export the profile once in your shell rc (e.g. `~/.zprofile`):
-
-```sh
-export DOTFILES_PROFILE=linux-workstation
-```
-
-Then plain `just setup` works again. See §15 for the remote-profile path and full precedence rules.
+Pass `profile=<name>` to the profile-aware recipes or export `DOTFILES_PROFILE` for the current machine. The argument takes precedence. Without either, Just lists the valid choices for the current OS. Use `just plan` to preview links before setup.
 
 ### Fedora Sway Atomic workstation
 
@@ -168,7 +142,13 @@ just plan profile=fedora-atomic-sway-workstation
 just setup profile=fedora-atomic-sway-workstation
 ```
 
-This profile links Zsh, tmux, Zellij, Neovim, Yazi, Git, Ghostty, Zed, and Waybar settings, plus the shared Zellij tab-switcher helper. Fedora provides the login session and base Sway configuration; the `sway-atomic` package adds natural scrolling, tap-to-click, Caps Lock as Escape (Shift+Caps Lock toggles Caps Lock), and disabled touchscreen input through Fedora’s per-user `config.d` drop-ins. The profile also applies the HAMY window theme, wallpaper, shared swaylock theme, and matching Dunst notification colors. Setup prefers dark desktop appearance through GSettings and the desktop portal. If the Google Chrome Flatpak is installed, setup sets it as the default browser without replacing other MIME associations. The Atomic profile adds the personal workspace, movement, layout, screenshot, scratchpad, and launcher shortcuts on top of stock Sway, using Fedora’s Rofi launcher with a matching HAMY dark theme and Ghostty as the preferred terminal (with Foot as the Mod+Enter fallback). It installs cliphist for clipboard history and checksum-pinned Ghostty and Handy AppImages under `~/.local/opt`, with launchers in `~/.local/bin` and desktop entries. Ghostty uses the [community AppImage linked by its documentation](https://ghostty.org/docs/install/binary#universal-appimage); Handy uses its [official release](https://github.com/cjpais/Handy/releases). Run `just install-atomic-appimages` to install them independently. Existing extracted AppImages are reused, and rerunning refreshes their launchers, desktop entries, and Handy’s systemd autostart override. Remove the corresponding user launcher before rerunning to install a newer pinned version. Install other apps separately. Waybar uses Fedora’s TuneD-compatible power-profile service to cycle power saver, balanced, and performance beside the caffeine toggle. The stock NetworkManager tray applet handles Wi-Fi selection; the signal-strength and bandwidth indicators are display-only. Fedora still manages the session, display configuration, media keys, and idle behavior. The profile also clones or updates the private AI dotfiles into `~/code/ai-dotfiles` and runs its linking recipe. To sync AI preferences independently after signing in, run:
+**What setup manages**
+
+- Fedora provides the Sway session, base configuration, display controls, media keys, and idle behavior. The `sway-atomic` package adds personal shortcuts, natural scrolling, tap-to-click, keyboard remapping, disabled touchscreen input, and the window theme and wallpaper. Keep monitor layouts in a machine-local drop-in.
+- The profile configures Zsh, tmux, Zellij, Neovim, Yazi, Git, Ghostty, Zed, Waybar, Rofi, Dunst, and swaylock. It also links the project launcher and Zellij tab switcher. Waybar uses Fedora’s power profile service. Use the NetworkManager tray applet to select Wi-Fi.
+- Setup selects dark mode, sets the Chrome Flatpak as default if installed, and installs cliphist. Super+Enter opens Ghostty with Foot as a fallback.
+- Ghostty and Handy use checksum-pinned AppImages from the [Ghostty community distribution](https://ghostty.org/docs/install/binary#universal-appimage) and [Handy releases](https://github.com/cjpais/Handy/releases). Run `just install-atomic-appimages` to refresh launchers, desktop entries, and Handy’s autostart override. It reuses extracted apps in `~/.local/opt`. Remove the corresponding launcher under `~/.local/bin` before installing a newer pinned version. Install other apps separately.
+- Setup clones or updates the private AI dotfiles in `~/code/ai-dotfiles` and links them. To sync them independently after signing in, run the following command.
 
 ```sh
 just setup-ai-dotfiles profile=fedora-atomic-sway-workstation
@@ -183,7 +163,7 @@ Install [Zed](https://zed.dev/download) separately. The workstation profiles lin
 To link only Zed on an existing Linux or macOS machine:
 
 ```sh
-cd ~/Code/dotfiles
+cd ~/code/dotfiles  # or your Mac checkout
 git pull --ff-only
 mkdir -p ~/.config/zed
 if [ -f ~/.config/zed/settings.json ] && [ ! -L ~/.config/zed/settings.json ]; then
@@ -194,7 +174,23 @@ stow --no-folding -d packages/common -t ~ zed
 
 Edit settings through Zed or the repo file; the symlink keeps them together. Commit and push preference changes, then pull on other machines. Restart Zed if it does not pick up a pulled change. Zed credentials, sessions, and caches stay machine-local. Keep credentials and machine-specific paths out of this shared settings file.
 
+### Testing profile changes
+
+On Linux with Python 3, Git, Just, and GNU Stow, run `python3 scripts/test-profiles.py`. It tests selection, linking, restowing, and unlinking in temporary homes, simulating OS selection for macOS. It does not install applications.
+
 ## 8. macOS setup
+
+Install [Homebrew](https://brew.sh), then run the following commands.
+
+```sh
+brew install just stow git
+git clone git@github.com:SIRHAMY/dotfiles.git ~/Code/dotfiles
+cd ~/Code/dotfiles
+just plan profile=mac-workstation
+just setup profile=mac-workstation
+```
+
+Setup installs the CLI tools, Ghostty, AeroSpace, SketchyBar, and the pinned OpenCode version.
 
 After `just setup` finishes, three manual one-time steps:
 
@@ -223,34 +219,29 @@ Once the restructure is merged to `main`, fixing Mac-specific issues from any co
 4. **Pull on the Mac** and re-run `just setup` — idempotent. For config-only changes, `git pull` alone may suffice; the stowed symlinks already point into the repo, so zsh/tmux/aerospace pick up changes on next reload (`tmux source ~/.tmux.conf`, `aerospace reload-config`, or open a new shell).
 5. **No migration dance.** Just normal commits on `main`.
 
-## 10. Migration path for the existing Fedora machine
+## 10. Updating an existing Fedora checkout
 
-The one-time painful path. PRD risk: "Stow conflicts during migration."
-
-1. **Open a scratch shell now** — a second Ghostty window running `bash -l`, kept open for the whole migration. If the zsh rewrite breaks mid-flight this is your lifeline. Do not close it until a fresh zsh from a *third* Ghostty window works.
-2. Verify clean working tree: `git status` — must be clean before checkout.
-3. `cd ~/Code/dotfiles && just unstow-all` (run this on the OLD branch — operates on the flat `<pkg>/` roots that existed pre-restructure).
-4. Verify no orphan symlinks: `find ~ -maxdepth 4 -type l -lname "*Code/dotfiles*" 2>/dev/null` — should be empty after unstow. If not, `rm` the orphans manually.
-5. `git checkout <restructure-branch>` (or `main` if already merged).
-6. `just plan` — verify zero stow conflicts. If any, fix before proceeding.
-7. `just setup` — `check-conflicts` catches any leftover real files (e.g. a `.zshrc` that wasn't managed by stow), re-stows from the new layout, reloads sway.
-8. Open a *third* terminal window (new zsh). Confirm prompt, plugins, zoxide, fzf bindings all work.
-9. Close the scratch shell.
-
-**Recovery if zsh breaks:** from the scratch `bash -l` shell:
+On Sway Atomic, keep the existing profile name. The wallpaper now lives in the Atomic package at the same linked path. Fedora starts Sway directly. After pulling this change, remove the obsolete launcher link only if it is dangling and points into this checkout.
 
 ```sh
-mv ~/.zshenv ~/.zshenv.broken
-mv ~/.zshrc  ~/.zshrc.broken 2>/dev/null
+cd ~/code/dotfiles
+git pull --ff-only
+link="$HOME/.local/bin/sway-launch"
+if [ -L "$link" ] && [ ! -e "$link" ] &&
+   [ "$(readlink -f "$link")" = "$(pwd -P)/packages/linux/bin-linux/.local/bin/sway-launch" ]; then
+    unlink "$link"
+fi
+just check-atomic-sway-prerequisites
+just plan profile=fedora-atomic-sway-workstation
 ```
 
-A new zsh will then start with defaults, no `ZDOTDIR`, no loader. Debug from there.
+If you previously used the retired conventional Fedora desktop profile, unstow it using the old checkout **before** upgrading. Its last supported revision is `5f2a9ad`. Remove the old `DOTFILES_PROFILE` export. Existing system packages, custom login sessions, and network routes are separate from Stow and remain under your control.
 
 ## 11. Reversibility
 
 - `just unstow-all` removes every symlink stow placed in `~`. Three-bucket form: OS bucket unwinds first (so OS-specific dir guards clean up before the common owner), then common.
-- `just unstow-all` does NOT uninstall packages and does NOT revert system settings (Caps→Esc, AeroSpace Accessibility grant, NVIDIA grub edits, etc.).
-- `just restow` runs `stow -R --no-folding` per bucket. Use after deleting a snippet file to clear dangling symlinks, or after adding a file in a brand-new `os.<key>/` subdirectory.
+- Installed applications, system preferences, and permissions stay in place after unstowing.
+- `just restow` runs `stow -R --no-folding` per bucket. Use after adding new files. Check for dangling links separately after removing files from a package.
 
 ## 12. Loader debugging
 
@@ -258,8 +249,8 @@ When a snippet errors:
 
 - Errors print to stderr at shell start — read what zsh says.
 - For stuck cases, start zsh with no rc files: `zsh -f`. This skips `.zshenv`, `.zshrc`, and the loader entirely.
-- Move the offending snippet aside without deleting it: `mv 99-foo.zsh 99-foo.zsh.disabled`. The loader globs `*.zsh`, so `.disabled` is ignored. Then `just restow` to clean up the stale symlink and restart your shell.
-- If `~/.zshenv` itself is broken (rare — it's tiny), use the recovery escape from §10.
+- Move the offending snippet aside without deleting it: `mv 99-foo.zsh 99-foo.zsh.disabled`. The loader globs `*.zsh`, so `.disabled` is ignored. Check the old link and restart your shell.
+- If `~/.zshenv` is broken, use `bash --noprofile --norc` while repairing it.
 
 ## 13. Hand-invocation note
 
@@ -267,7 +258,7 @@ When a snippet errors:
 
 ```sh
 stow --no-folding -d packages/common -t ~ zsh
-stow -D --no-folding -d packages/linux -t ~ sway     # unlink
+stow -D --no-folding -d packages/linux -t ~ sway-atomic     # unlink
 ```
 
 `.stowrc` was deliberately removed — it used to hardcode `--target=/home/sirhamy`, which was non-portable. The `justfile` is now the single source of truth for stow invocation.
@@ -276,7 +267,7 @@ stow -D --no-folding -d packages/linux -t ~ sway     # unlink
 
 ### Sway (Linux)
 
-Both Sway profiles swap Left Ctrl and Left Alt. Right Ctrl and Right Alt keep their usual functions. Caps Lock sends Escape, and Shift+Caps Lock toggles Caps Lock.
+Fedora Sway Atomic swaps Left Ctrl and Left Alt. Right Ctrl and Right Alt keep their usual functions. Caps Lock sends Escape, and Shift+Caps Lock toggles Caps Lock.
 
 | Action | Keys |
 |--------|------|
@@ -288,7 +279,10 @@ Both Sway profiles swap Left Ctrl and Left Alt. Right Ctrl and Right Alt keep th
 | Move container to workspace 1-10 | `Super+Ctrl+1-0` |
 | Move container to workspace 11-20 | `Super+Ctrl+Shift+1-0` |
 | Open project sessionizer | `Super+P` (see `packages/linux/bin-linux/.local/bin/zellij-sessionizer`) |
-| Cycle Obsidian scratchpad | `Super+N` |
+| Show scratchpad | Super + grave accent |
+| Launch applications | `Super+Space` or `Super+D` |
+| Clipboard history | `Super+V` |
+| Toggle Handy transcription | `Super+A` |
 
 ### AeroSpace (macOS)
 
@@ -384,7 +378,7 @@ For a focused-workspace-only view: `swaymsg -t get_tree | jq '.. | select(.type?
 
 ## 15. Remote profile
 
-A **profile** selects packages from the `{common,linux,macos}` buckets and determines how setup prepares dependencies. The profiles are `linux-workstation` for conventional Fedora, `fedora-atomic-sway-workstation` for stock Fedora Sway Atomic, `linux-remote` for headless development, and `mac-workstation` for Mac with AeroSpace and SketchyBar.
+Use this profile on a headless Linux host. It installs CLI dependencies and sets up the local OpenCode service. Install Git and Just before starting.
 
 ### Invocation
 
@@ -606,22 +600,16 @@ ONA_SSH_TERM=xterm-ghostty ona-ssh # opt back into local TERM if remote terminfo
 
 `profile=` arg > `$DOTFILES_PROFILE` > **fail loud** (no OS default).
 
-`just setup` with no arg and no env var exits 1 with the valid profiles for the current OS. Workstation users either pass `profile=linux-workstation` (or `mac-workstation`) explicitly each time, or `export DOTFILES_PROFILE=linux-workstation` once in `~/.zprofile`. `setup`'s first line of output echoes the resolved profile and where it came from:
+The setup banner shows which profile was selected and how.
 
 ```
 Setup: profile=linux-remote (resolved from $DOTFILES_PROFILE)
-Setup: profile=linux-workstation (resolved from arg)
+Setup: profile=fedora-atomic-sway-workstation (resolved from arg)
 ```
-
-So an env-var leak is visible immediately, not silent.
 
 ### What `linux-remote` includes
 
-Stowed: `zsh` (+ plugins via OS package manager), `tmux`, `zellij`, `nvim` (+ LazyVim), `yazi`, `git`, `bash`, `bin`, plus the `zsh-linux` conf.d bucket (cargo/opencode PATH guards, plugin source paths — both valid on Debian/Ubuntu and Fedora) and the `bash-remote` shim that hands interactive bash TTY sessions to zsh.
-
-### What `linux-remote` skips
-
-Stow buckets: `ghostty`, `sway`, `swaylock`, `waybar`, `mako`, `wofi`, `fontconfig`, `environment.d`, `bin-linux`. Recipes: no GRUB edits, no NVIDIA detection, no flatpak/Obsidian install, no `setup-sway-session`. The remote `$HOME` never sees those symlinks; `linux-remote` issues exactly one `sudo` invocation — the package-manager install.
+The remote profile links Zsh and its Linux and remote snippets, tmux, Zellij, Neovim, Yazi, Git, Bash, SSH, shared helpers, and OpenCode Web. It skips the desktop packages and leaves the system graphics and login session configuration alone.
 
 ### Supported package managers (remote)
 
@@ -635,29 +623,18 @@ The package manager handles baseline CLI dependencies. Neovim is installed from 
 
 ### Recovering from a leaked `DOTFILES_PROFILE`
 
-If a synced shell rc exports `DOTFILES_PROFILE=linux-remote` and you're on a workstation, `just setup` will silently default to remote — except that `setup`'s first-line banner makes it visible. To override for one invocation, pass `profile=` (arg wins over env). To clear it for the session:
+Check the banner if a shared shell file exports the wrong profile. Remove that export or override it for one run with an explicit argument.
 
 ```sh
 unset DOTFILES_PROFILE
-just setup profile=linux-workstation
+just plan profile=fedora-atomic-sway-workstation
 ```
 
-Confirm via the banner that the resolved profile and source match what you expect.
-
-### Migrating between profiles on the same host
-
-Switching a host from `linux-workstation` to `linux-remote` (or back) on the same checkout: unstow under the old profile first, then setup under the new one. Avoids stale symlinks from the prior profile (`~/.config/sway/`, `~/.config/waybar/`, etc.) blocking the new install:
-
-```sh
-just unstow-all profile=linux-workstation
-just setup profile=linux-remote
-```
-
-`check-conflicts` walks only the resolved profile's package list, so it won't false-fail on workstation-only paths under a remote install — but stale symlinks left over from the prior profile stay on disk until you unstow them. The migration above is the clean path.
+Before changing profiles, run `just unstow-all profile=<old-profile>` from the checkout that owns the links. The next profile checks only the paths it manages.
 
 ## 16. OpenCode Web service (Linux)
 
-`linux-workstation` and `linux-remote` stow and provision one `systemd --user` service that runs `opencode serve` on `127.0.0.1:4096`. The `oc` command starts or reuses that service, waits for its health endpoint using the configured authentication mode, and attaches a TUI to the current working directory. OpenCode Web and `oc` therefore use the same backend and can see the same sessions. `linux-workstation` publishes that loopback service privately through Tailscale Serve. `linux-remote` keeps the service local.
+Only `linux-remote` provisions the `systemd --user` service. It binds to `127.0.0.1:4096`. The `oc` command starts or reuses the service, checks its health, and attaches the TUI to the current working directory. The local Web UI and TUI share sessions.
 
 ### Prerequisites and security
 
@@ -665,64 +642,21 @@ Install these before using `oc`:
 
 - `just setup` installs and verifies OpenCode v1.18.3 at `~/.opencode/bin/opencode` with its pinned official installer. It does not use Homebrew because that executable path conflicts with the service contract.
 - `curl` and a working `systemd --user` manager are required by `oc` and OpenCode Web setup.
-- `linux-workstation` additionally requires a running, connected Tailscale client and one-time operator authorization for the setup user: `sudo tailscale set --operator="$USER"`. `linux-remote` does not require Tailscale or a tailnet.
 - `jq` is required only when setup must migrate an existing `~/.config/opencode/config.json`.
 
 The service reads its Basic-auth password from the local-only `~/.config/opencode/server.env`. Setup generates a password if the file is absent and preserves an explicitly empty password. `oc` requires a regular user-owned file, and setup sets mode `0600`; neither prints the password. Do not add credentials to Git, shell history, terminal output, or a shared filesystem.
 
-The public lower-precedence config disables OpenCode sharing and accepts all OpenCode permissions with `{"*": "allow"}`. Loopback binding, Tailscale Serve, a restricted tailnet policy, and optional Basic auth limit network reachability, but they do not make untrusted agents safe: an automatically permitted agent can run shell commands as this Unix user and can access inherited credentials. Use only trusted agents and providers.
+The public lower-precedence config disables OpenCode sharing and grants all OpenCode permissions. An attached agent can run commands as your Unix user and access inherited credentials. Use trusted agents and providers. Keep the generated password on shared hosts. Emptying it grants every local client access.
 
 ### Install and make persistent
 
-Run setup for the intended Linux profile. It stows the package, reloads the user manager, enables lingering, and enables and starts the newly stowed unit:
-
 ```sh
-just setup profile=linux-workstation
-# or: just setup profile=linux-remote
-
+just setup profile=linux-remote
 ```
 
-Lingering keeps the user manager and enabled service alive after logout. Re-run `just setup profile=linux-workstation` or `linux-remote` to reconcile the package, reload the user manager, and restart the service on later updates.
+Setup migrates existing configuration before linking the package, reloads the user manager, enables lingering, and starts the service. Lingering keeps the service available after logout. Restart an already running service after changing its environment.
 
 If `~/.config/opencode/config.json` already exists as a regular file, setup validates it as JSON and creates a timestamped `.pre-opencode-web.<timestamp>.bak` backup. It moves that config to the higher-precedence `opencode.json` when no such file exists; otherwise it deep-merges the old `config.json` below the existing `opencode.json`, backing up both inputs. It never changes `opencode.jsonc`. Setup warns, without printing values, when either higher-precedence file defines `permission` or `share`, because that policy overrides the stowed defaults. Fix an invalid config or an unexpected higher-precedence policy before continuing.
-
-### Private tailnet access
-
-`just setup profile=linux-workstation` validates Tailscale and creates the persistent Tailscale Serve proxy. It terminates tailnet HTTPS and forwards only to the loopback OpenCode server; do not use Tailscale Funnel. `linux-remote` never creates this route.
-
-For Tailscale-only authentication with no browser password prompts, set this assignment in the local `~/.config/opencode/server.env`:
-
-```sh
-OPENCODE_SERVER_PASSWORD=
-```
-
-Keep the assignment present with an empty value, then run `systemctl --user restart opencode-web.service`. Setup preserves this choice, and `oc` supports both empty and non-empty passwords. Remote access then depends on the tailnet policy; local processes can also access the loopback server. To restore Basic auth, set a non-empty password in that file and restart the service. Basic auth has no configurable login lifetime; the browser controls how long it remembers credentials.
-
-Inspect the workstation route with:
-
-```sh
-tailscale serve status
-```
-
-The first command may prompt to enable HTTPS for the tailnet. The `--bg` configuration persists in Tailscale; `tailscale serve status` prints the private `https://<device>.<tailnet>.ts.net` URL. See [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) for configuration and reset behavior.
-
-Restrict that HTTPS listener to the intended phone or other device in the tailnet policy. Tailscale policies are allow-only: remove or narrow any broader rule that already grants the host access. The following is an illustrative [policy fragment](https://tailscale.com/docs/reference/syntax/policy-file), not a copy-paste policy: replace both addresses with the server and intended-client Tailscale IPs, merge it with the existing HuJSON policy, and keep only the access the device needs.
-
-```jsonc
-"hosts": {
-  "opencode-server": "100.x.y.z",
-},
-"acls": [
-  {
-    "action": "accept",
-    "src": ["100.a.b.c"],
-    "proto": "tcp",
-    "dst": ["opencode-server:443"],
-  },
-],
-```
-
-The ACL controls tailnet reachability to Serve's HTTPS listener, normally port `443`, rather than the loopback-only backend port `4096`. Verify the intended device can load the Serve URL and that no unwanted device is permitted by another policy rule.
 
 ### Normal worktree use
 
@@ -733,7 +667,7 @@ cd ~/Code/project
 oc
 ```
 
-`oc` validates the prerequisites and private environment, starts `opencode-web.service` idempotently, then attaches OpenCode with that worktree as its directory. Leaving the TUI detaches the client; it does not stop the shared server. Open the private Serve URL on an allowed tailnet device to monitor or continue the same server sessions in Web. Tailscale-only mode opens without a password prompt. When Basic auth is enabled, use the private server credential without displaying or copying it into notes.
+Leaving the TUI detaches the client and keeps the server running. The Web UI is available at `http://127.0.0.1:4096` on the host. Keep the private credential out of notes and terminal output.
 
 ### Recovery, archives, and logs
 
@@ -744,7 +678,6 @@ systemctl --user status opencode-web.service
 journalctl --user -u opencode-web.service -e
 journalctl --user -u opencode-web.service -f
 systemctl --user restart opencode-web.service
-tailscale serve status
 ```
 
 A service restart does not intentionally discard OpenCode history. Run `oc` from the worktree and select the existing session in the TUI or Web UI. For a portable archive, use OpenCode's session export/import commands outside the public dotfiles checkout; `--sanitize` redacts sensitive transcript and file data, but review the archive before sharing it.
@@ -756,23 +689,7 @@ mkdir -p ~/Documents/opencode-archives
 ~/.opencode/bin/opencode import ~/Documents/opencode-archives/<session-id>.json
 ```
 
-### Manual smoke procedure and result
+### Verify the remote service
 
-Run this on a Linux host after completing the setup above. It is the acceptance procedure for the remaining WRK-004 e2e checklist; documenting it is not evidence that the real-host smoke has passed.
-
-**2026-07-17 current-host result: partial.** Disposable-home checks verified the then-current `oc` failures for missing OpenCode, `curl`, Tailscale, and an insecure private environment file. They also verified config migration to `opencode.json`, deep-merge precedence, timestamped backups, and unchanged `opencode.jsonc`. Narrow provisioning created the private environment file, stowed the package, enabled linger, and enabled the unit. After removing an existing manual server that held port `4096`, the managed unit started successfully; it remained active after restart and authenticated `GET /global/health` passed. Tailscale Serve now publishes the private browser route, and the user confirmed it loads from a phone. Repeated interactive attach, shared Web/TUI session visibility, post-logout availability, and ACL exclusion remain unverified.
-
-1. **Prerequisites:** Confirm `oc` fails before starting a service when OpenCode, `curl`, the private environment file, or the user manager is unavailable. On `linux-workstation`, also confirm setup fails when Tailscale is unavailable or disconnected; `linux-remote` must not require it. For example, capture the installed helper path, then run it with an empty temporary home to exercise the missing-OpenCode failure and with an empty `PATH` to exercise the missing-`curl` failure:
-
-   ```sh
-   oc_path="$HOME/.local/bin/oc"
-   temporary_home="$(mktemp -d)"
-   HOME="$temporary_home" /bin/bash "$oc_path"
-   PATH=/nonexistent /bin/bash "$oc_path"
-   ```
-
-   Each invocation must exit nonzero with the named prerequisite error. Exercise workstation-only unavailable or disconnected Tailscale, an insecure or missing `server.env`, and an inaccessible user manager in an isolated test account rather than weakening the working host.
-2. **Migration:** On a test account with a valid pre-existing `~/.config/opencode/config.json`, run `just setup profile=linux-remote`. Confirm a timestamped backup exists, the original settings are in `opencode.json` or preserved by the merge, `config.json` is stowed, and any higher-precedence `permission` or `share` warning is reviewed. Repeat with an existing `opencode.json` and verify its values win; verify `opencode.jsonc` remains unchanged.
-3. **Attach and shared visibility:** In a worktree, run `oc`, create or resume a recognizable session, exit, and run `oc` again. Confirm the unit remains active and both attachments authenticate to the same server. On `linux-workstation`, load the private Serve URL on the allowed phone or tailnet device and confirm the same session is visible in Web; `linux-remote` remains local-only.
-4. **Persistence:** Run `systemctl --user restart opencode-web.service`, then reconnect with `oc` and Web. Confirm the prior session history remains. On `linux-workstation`, log out of the Linux host and confirm the Serve URL remains available from the allowed phone; then log back in and inspect the status and journal commands above.
-5. **Access boundary:** Confirm the intended device reaches the HTTPS URL and an excluded tailnet device cannot. Record the result only after the real-host run; do not mark the e2e checklist complete from this document alone.
+1. After remote setup, check `systemctl --user is-active opencode-web.service`. Run `oc` from a worktree, detach, and reconnect to the same session.
+2. Check that the local Web UI sees the same session, then restart the service and verify that the session remains available.
