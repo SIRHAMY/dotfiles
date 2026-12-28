@@ -141,7 +141,6 @@ setup profile="":
             just install-cliphist
             just install-atomic-appimages
             just setup-ai-dotfiles "$profile"
-            just setup-login-shell interactive
             ;;
         linux-workstation)
             just setup-opencode-web "$profile" provision
@@ -174,7 +173,7 @@ setup-efs-state:
 setup-opencode-web profile phase:
     bash ./scripts/setup-opencode-web.sh "{{profile}}" "{{phase}}"
 
-# Update the login shell; workstation mode may request authentication in a terminal.
+# Update the login shell on conventional hosts. OSTree accounts stay unchanged.
 setup-login-shell mode="noninteractive":
     bash ./scripts/setup-login-shell.sh "{{mode}}"
 
@@ -315,6 +314,9 @@ check-atomic-sway-prerequisites:
     if [[ ! -e /run/ostree-booted ]] || ! rpm -q fedora-release-identity-sway-atomic >/dev/null 2>&1; then
       echo "Run this setup on a booted Fedora Sway Atomic host." >&2
       exit 1
+    fi
+    if [[ "$(getent passwd "$(id -un)" | cut -d: -f7)" == */zsh ]]; then
+      echo "Your login depends on Zsh. Run 'chsh -s /bin/bash' to keep login working across deployments. Ghostty will still prefer Zsh." >&2
     fi
     if ! command -v stow >/dev/null || ! command -v git >/dev/null || ! command -v zsh >/dev/null; then
       echo "Install Git, GNU Stow, and Zsh on the host before running setup. See README.md." >&2

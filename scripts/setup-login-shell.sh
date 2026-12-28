@@ -12,6 +12,12 @@ if [ "${DOTFILES_SKIP_LOGIN_SHELL:-0}" = "1" ]; then
   exit 0
 fi
 
+# The account shell must survive a reboot into a deployment without Zsh.
+if [ -e /run/ostree-booted ]; then
+  echo "setup-login-shell: keeping the existing login shell on OSTree."
+  exit 0
+fi
+
 if ! command -v zsh >/dev/null 2>&1; then
   echo "setup-login-shell: zsh not found; leaving login shell unchanged." >&2
   exit 0

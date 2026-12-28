@@ -63,4 +63,22 @@ with tempfile.TemporaryDirectory() as temporary_home:
         assert f"TryExec={local_bin / app}\n" in entry, entry
     assert override.read_text() == "[Service]\nExecStart=\nExecStart=%h/.local/bin/handy\n"
 
+    # A rollback can remove Zsh while leaving Ghostty's user config in place.
+    ghostty = local_bin / "ghostty"
+    app_run = home / f".local/opt/ghostty-{versions['ghostty']}/AppRun"
+    app_run.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+    (local_bin / "bash").symlink_to("/bin/bash")
+    env["PATH"] = str(local_bin)
+
+    def launch(*args: str) -> list[str]:
+        return subprocess.check_output([ghostty, *args], env=env, text=True).splitlines()
+
+    assert launch("--gtk-single-instance=true") == ["--command=/bin/bash", "--gtk-single-instance=true"]
+    assert launch("+version") == ["+version"]
+    zsh = local_bin / "zsh"
+    zsh.touch()
+    assert launch() == ["--command=/bin/bash"]
+    zsh.chmod(0o755)
+    assert launch("--gtk-single-instance=true") == ["--gtk-single-instance=true"]
+
 print("AppImage desktop integration regression test passed")
