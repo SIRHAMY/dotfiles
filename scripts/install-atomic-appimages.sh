@@ -16,6 +16,20 @@ write_entry() (
     mv -fT "$tmp" "$dest"
 )
 
+write_launcher() {
+    local app="$1" app_dir="$2"
+    printf '#!/usr/bin/env bash\nexport APPDIR=%q\n' "$app_dir"
+    if [ "$app" = ghostty ]; then
+        cat <<'EOF'
+# The shared Ghostty config requests Zsh even on a rollback without it.
+if [[ ${1-} != +* && ! -x "$(command -v zsh)" ]]; then
+    set -- --command=/bin/bash "$@"
+fi
+EOF
+    fi
+    echo 'exec "$APPDIR/AppRun" "$@"'
+}
+
 # Extract once for reliable launching on Atomic hosts without FUSE 2.
 install_appimage() (
     local app="$1" version="$2" url="$3" checksum="$4" desktop="$5" icon="$6"
@@ -55,7 +69,7 @@ install_appimage() (
         done
     fi
 
-    write_entry "$launcher" 755 printf '#!/usr/bin/env bash\nexport APPDIR=%q\nexec "$APPDIR/AppRun" "$@"\n' "$app_dir"
+    write_entry "$launcher" 755 write_launcher "$app" "$app_dir"
 
     if [ "$app" = handy ]; then
         # Handy's own autostart entry points at the extracted binary, bypassing
